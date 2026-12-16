@@ -47,11 +47,23 @@
 
     <main class="main-content">
         <div class="container">
+            <?php if (isset($_SESSION['errors'])): ?>
+                <div class="alert alert-error">
+                    <ul>
+                        <?php foreach ($_SESSION['errors'] as $error): ?>
+                            <li><?php echo htmlspecialchars($error); ?></li>
+                        <?php endforeach; ?>
+                    </ul>
+                    <?php unset($_SESSION['errors']); ?>
+                </div>
+            <?php endif; ?>
+
             <div class="form-container">
                 <form action="<?php echo isset($trabajo) ? 'admin.php?action=update&id=' . $trabajo['id'] : 'admin.php?action=store'; ?>" 
                       method="POST" 
                       enctype="multipart/form-data" 
                       class="trabajo-form">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
                     
                     <section class="form-section">
                         <h3>Información General</h3>
@@ -95,6 +107,19 @@
                                    placeholder="DES/ESIQIE/S/XXX-XX/XXXX-XXXX"
                                    style="text-transform: uppercase;"
                                    required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="area_id">Área de conocimiento</label>
+                            <select id="area_id" name="area_id" class="form-control">
+                                <option value="">Sin área</option>
+                                <?php foreach ($areas as $area): ?>
+                                    <option value="<?php echo (int)$area['id']; ?>"
+                                        <?php echo (isset($trabajo) && (int)($trabajo['area_id'] ?? 0) === (int)$area['id']) ? 'selected' : ''; ?>>
+                                        <?php echo htmlspecialchars($area['nombre']); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
 
                         <div class="form-row">

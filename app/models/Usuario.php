@@ -137,16 +137,13 @@ class Usuario {
         // Generar token de reset
         $resetToken = bin2hex(random_bytes(32));
         
-        // Token válido por 1 hora
-        $expiry = date('Y-m-d H:i:s', strtotime('+1 hour'));
-        
+        // Token válido por 1 hora (se calcula en MySQL para evitar desfases de zona horaria con PHP)
         $query = "UPDATE " . $this->table . " 
-                  SET reset_token = :reset_token, reset_token_expiry = :expiry 
+                  SET reset_token = :reset_token, reset_token_expiry = DATE_ADD(NOW(), INTERVAL 1 HOUR) 
                   WHERE email = :email";
         
         $stmt = $this->conn->prepare($query);
         $stmt->bindParam(':reset_token', $resetToken);
-        $stmt->bindParam(':expiry', $expiry);
         $stmt->bindParam(':email', $email);
         
         if ($stmt->execute()) {

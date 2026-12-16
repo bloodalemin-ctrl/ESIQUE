@@ -85,9 +85,9 @@ CREATE TABLE IF NOT EXISTS trabajo_director (
 
 -- Insertar datos iniciales
 
--- Usuario administrador por defecto (email verificado)
+-- Usuario administrador por defecto (email verificado). Contraseña inicial: admin123 (cambiarla al primer acceso)
 INSERT INTO usuarios (username, password, nombre, email, email_verified) VALUES
-('admin', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Administrador', 'admin@esiqie.ipn.mx', TRUE);
+('admin', '$2y$10$NMZ8r22koB6Uk1uPSrkLvuKvU6FYZnaoWSMzK7TVudRsOPxGPIFVW', 'Administrador', 'admin@esiqie.ipn.mx', TRUE);
 
 -- Carreras de ESIQIE
 INSERT INTO carreras (nombre, codigo) VALUES

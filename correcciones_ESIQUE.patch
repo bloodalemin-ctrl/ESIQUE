@@ -1,0 +1,539 @@
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..ec40054
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1,4 @@
++uploads/*
++!uploads/.gitkeep
++vendor/
++.env
+diff --git a/README.md b/README.md
+index f7f6d34..7f90090 100644
+--- a/README.md
++++ b/README.md
+@@ -10,9 +10,6 @@ Sistema web para el catálogo de trabajos terminales de los seminarios de titula
+ - **Gestión de Usuarios**: Panel para crear, ver y eliminar administradores
+ - **Perfil de Usuario**: Cambiar nombre de usuario y contraseña desde el panel
+ 
+-👉 **[Ver Guía de Configuración Completa](CONFIGURACION.md)**  
+-👉 **[Ver Guía de Uso](GUIA_DE_USO.md)**  
+-👉 **[Ver Checklist de Implementación](CHECKLIST.md)**
+ 
+ ## Características
+ 
+@@ -66,7 +63,6 @@ Si estás usando **XAMPP**, **WAMP** o **MAMP**:
+ 1. Accede a phpMyAdmin (http://localhost/phpmyadmin)
+ 2. Crea una nueva base de datos llamada `esiqie_catalogo`
+ 3. **Opción A - Base de datos nueva**: Importa el archivo `database.sql`
+-4. **Opción B - Actualizar BD existente**: Ejecuta `update_database.sql`
+ 
+ O desde la línea de comandos:
+ 
+@@ -74,8 +70,6 @@ O desde la línea de comandos:
+ # Opción A - Nueva instalación
+ mysql -u root -p < database.sql
+ 
+-# Opción B - Actualizar BD existente
+-mysql -u root -p esiqie_catalogo < update_database.sql
+ ```
+ 
+ ### 3. Configurar la conexión a la base de datos
+@@ -122,7 +116,6 @@ define('RECAPTCHA_SITE_KEY', 'tu_site_key');
+ define('RECAPTCHA_SECRET_KEY', 'tu_secret_key');
+ ```
+ 
+-👉 **[Ver instrucciones detalladas en CONFIGURACION.md](CONFIGURACION.md)**
+ 
+ ### 6. Acceder al sistema
+ 
+@@ -195,11 +188,7 @@ Proyecto_Repositorio/
+ ├── reset_password.php      # 🆕 Restablecimiento
+ ├── verify_email.php        # 🆕 Verificación de email
+ ├── database.sql            # Script de base de datos
+-├── update_database.sql     # 🆕 Script de actualización
+ ├── README.md              # Este archivo
+-├── CONFIGURACION.md       # 🆕 Guía de configuración
+-├── GUIA_DE_USO.md         # 🆕 Guía de uso
+-└── CHECKLIST.md           # 🆕 Checklist de implementación
+ ```
+ 
+ ## Uso del Sistema
+@@ -332,7 +321,6 @@ INSERT INTO areas (nombre, descripcion) VALUES
+ - Verifica configuración SMTP en `config/email.php`
+ - Para Gmail: usa contraseña de aplicación, no tu contraseña normal
+ - Revisa logs de PHP para errores
+-- **[Ver solución completa](GUIA_DE_USO.md#si-no-llega-el-email-de-verificación)**
+ 
+ ### reCAPTCHA no funciona (v2.0) 🆕
+ 
+@@ -342,10 +330,7 @@ INSERT INTO areas (nombre, descripcion) VALUES
+ 
+ ## Documentación Adicional
+ 
+-- **[CONFIGURACION.md](CONFIGURACION.md)**: Guía completa de configuración del sistema v2.0
+-- **[GUIA_DE_USO.md](GUIA_DE_USO.md)**: Casos de uso y ejemplos prácticos
+ - **[IMPLEMENTACION.md](IMPLEMENTACION.md)**: Resumen rápido de implementación
+-- **[CHECKLIST.md](CHECKLIST.md)**: Lista de verificación de la implementación
+ 
+ ## Soporte
+ 
+diff --git a/admin.php b/admin.php
+index ac45985..1e6b325 100644
+--- a/admin.php
++++ b/admin.php
+@@ -11,6 +11,18 @@ if (!isset($_SESSION['user_id'])) {
+     exit;
+ }
+ 
++// Token CSRF de la sesión y verificación de toda petición POST
++if (empty($_SESSION['csrf_token'])) {
++    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
++}
++if ($_SERVER['REQUEST_METHOD'] === 'POST') {
++    $csrf = $_POST['csrf_token'] ?? '';
++    if (!is_string($csrf) || !hash_equals($_SESSION['csrf_token'], $csrf)) {
++        http_response_code(403);
++        exit('Solicitud no válida (token CSRF). Regresa y vuelve a intentarlo.');
++    }
++}
++
+ require_once __DIR__ . '/app/controllers/TrabajoController.php';
+ require_once __DIR__ . '/app/controllers/AuthController.php';
+ require_once __DIR__ . '/app/models/Usuario.php';
+@@ -68,7 +80,7 @@ if ($section === 'trabajos') {
+             break;
+         
+         case 'delete':
+-            if ($id > 0) {
++            if ($id > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
+                 $controller->delete($id);
+             } else {
+                 header('Location: admin.php');
+@@ -92,7 +104,7 @@ if ($section === 'trabajos') {
+     // Sección de gestión de usuarios
+     $usuarioModel = new Usuario();
+     
+-    if ($action === 'delete' && $id > 0) {
++    if ($action === 'delete' && $id > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
+         // No permitir eliminar el propio usuario
+         if ($id != $_SESSION['user_id']) {
+             $usuarioModel->delete($id);
+diff --git a/app/controllers/AuthController.php b/app/controllers/AuthController.php
+index e59d45e..925a1f9 100644
+--- a/app/controllers/AuthController.php
++++ b/app/controllers/AuthController.php
+@@ -47,6 +47,8 @@ class AuthController {
+         }
+         
+         if ($usuario) {
++            session_regenerate_id(true);
++            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+             $_SESSION['user_id'] = $usuario['id'];
+             $_SESSION['username'] = $usuario['username'];
+             $_SESSION['nombre'] = $usuario['nombre'];
+@@ -128,7 +130,8 @@ class AuthController {
+         if ($emailSent) {
+             $_SESSION['success'] = 'Administrador creado exitosamente. Se ha enviado un correo de verificación a ' . $email;
+         } else {
+-            $_SESSION['success'] = 'Administrador creado, pero hubo un error al enviar el correo de verificación. Token: ' . $result['verification_token'];
++            error_log('No se pudo enviar el correo de verificación a ' . $email);
++            $_SESSION['success'] = 'Administrador creado, pero no se pudo enviar el correo de verificación. Revisa la configuración de correo (config/email.php).';
+         }
+         
+         header('Location: admin.php?section=usuarios');
+@@ -205,13 +208,13 @@ class AuthController {
+                 $result['reset_token']
+             );
+             
+-            if ($emailSent) {
+-                $_SESSION['success'] = 'Se ha enviado un correo con instrucciones para restablecer tu contraseña.';
+-            } else {
+-                $_SESSION['success'] = 'Solicitud procesada. Si el correo existe, recibirás instrucciones.';
++            if (!$emailSent) {
++                error_log('No se pudo enviar el correo de recuperación de contraseña.');
+             }
+-        } else {
+-            // No revelar si el email existe o no (por seguridad)
++        }
++        
++        // Mensaje único: no revelar si el correo existe o si el envío falló
++        {
+             $_SESSION['success'] = 'Si el correo existe en nuestro sistema, recibirás instrucciones para restablecer tu contraseña.';
+         }
+         
+diff --git a/app/controllers/TrabajoController.php b/app/controllers/TrabajoController.php
+index 6fb3fd0..efe54bc 100644
+--- a/app/controllers/TrabajoController.php
++++ b/app/controllers/TrabajoController.php
+@@ -114,6 +114,8 @@ class TrabajoController {
+             exit;
+         }
+         
++        $this->checkPostSize('admin.php?action=create');
++        
+         // Validar datos
+         $errors = $this->validateTrabajo($_POST);
+         
+@@ -127,7 +129,7 @@ class TrabajoController {
+         $pdfFilename = $this->uploadPDF($_FILES['archivo_pdf']);
+         
+         if (!$pdfFilename) {
+-            $_SESSION['errors'] = ['El archivo PDF es obligatorio'];
++            $_SESSION['errors'] = [$this->uploadError ?: 'El archivo PDF es obligatorio'];
+             header('Location: admin.php?action=create');
+             exit;
+         }
+@@ -140,7 +142,7 @@ class TrabajoController {
+             'numero_registro' => strtoupper(trim($_POST['numero_registro'] ?? '')),
+             'fecha_titulacion' => $_POST['fecha_titulacion'],
+             'archivo_pdf' => $pdfFilename,
+-            'area_id' => null
++            'area_id' => $this->resolveAreaId($_POST)
+         ];
+         
+         $trabajoId = $this->trabajoModel->create($trabajoData);
+@@ -195,6 +197,8 @@ class TrabajoController {
+             exit;
+         }
+         
++        $this->checkPostSize('admin.php?action=edit&id=' . $id);
++        
+         // Validar datos
+         $errors = $this->validateTrabajo($_POST);
+         
+@@ -206,8 +210,13 @@ class TrabajoController {
+         
+         // Procesar nuevo PDF si se subió
+         $pdfFilename = '';
+-        if (isset($_FILES['archivo_pdf']) && $_FILES['archivo_pdf']['error'] == 0) {
++        if (isset($_FILES['archivo_pdf']) && $_FILES['archivo_pdf']['error'] != UPLOAD_ERR_NO_FILE) {
+             $pdfFilename = $this->uploadPDF($_FILES['archivo_pdf']);
++            if (!$pdfFilename) {
++                $_SESSION['errors'] = [$this->uploadError ?: 'No se pudo guardar el archivo PDF'];
++                header('Location: admin.php?action=edit&id=' . $id);
++                exit;
++            }
+         }
+         
+         // Actualizar trabajo
+@@ -217,7 +226,7 @@ class TrabajoController {
+             'palabras_clave' => $_POST['palabras_clave'] ?? '',
+             'numero_registro' => strtoupper(trim($_POST['numero_registro'] ?? '')),
+             'fecha_titulacion' => $_POST['fecha_titulacion'],
+-            'area_id' => null
++            'area_id' => $this->resolveAreaId($_POST)
+         ];
+         
+         if ($pdfFilename) {
+@@ -252,7 +261,10 @@ class TrabajoController {
+         
+         // Las relaciones se eliminan automáticamente mediante ON DELETE CASCADE.
+         // No se deben renumerar los IDs: son identificadores permanentes.
++        $trabajoActual = $this->trabajoModel->getById($id);
++        
+         if ($this->trabajoModel->delete($id)) {
++            $this->deletePDF($trabajoActual['archivo_pdf'] ?? '');
+             $_SESSION['success'] = 'Trabajo eliminado exitosamente';
+         } else {
+             $_SESSION['errors'] = ['Error al eliminar el trabajo'];
+@@ -299,8 +311,19 @@ class TrabajoController {
+     /**
+      * Subir archivo PDF
+      */
++    private $uploadError = '';
++
+     private function uploadPDF($file) {
+-        if (!is_array($file) || !isset($file['error']) || $file['error'] !== UPLOAD_ERR_OK) {
++        $this->uploadError = '';
++        if (!is_array($file) || !isset($file['error'])) {
++            return false;
++        }
++        if ($file['error'] === UPLOAD_ERR_INI_SIZE || $file['error'] === UPLOAD_ERR_FORM_SIZE) {
++            $this->uploadError = 'El PDF supera el tamaño máximo permitido por el servidor (upload_max_filesize = '
++                . ini_get('upload_max_filesize') . '). Aumenta el límite en PHP o reduce el archivo.';
++            return false;
++        }
++        if ($file['error'] !== UPLOAD_ERR_OK) {
+             return false;
+         }
+ 
+@@ -308,6 +331,7 @@ class TrabajoController {
+         $maxSize = 20 * 1024 * 1024;
+         if (empty($file['tmp_name']) || !is_uploaded_file($file['tmp_name']) ||
+             !isset($file['size']) || $file['size'] <= 0 || $file['size'] > $maxSize) {
++            $this->uploadError = 'El PDF está vacío o supera el máximo de 20 MB.';
+             return false;
+         }
+ 
+@@ -315,6 +339,7 @@ class TrabajoController {
+         $finfo = new finfo(FILEINFO_MIME_TYPE);
+         $mimeType = $finfo->file($file['tmp_name']);
+         if ($mimeType !== 'application/pdf') {
++            $this->uploadError = 'El archivo debe ser un PDF válido.';
+             return false;
+         }
+ 
+@@ -443,6 +468,43 @@ class TrabajoController {
+     /**
+      * Verificar autenticación
+      */
++    /**
++     * Obtener un area_id válido del formulario (o null)
++     */
++    private function resolveAreaId($data) {
++        $areaId = isset($data['area_id']) ? (int)$data['area_id'] : 0;
++        if ($areaId > 0 && $this->areaModel->getById($areaId)) {
++            return $areaId;
++        }
++        return null;
++    }
++
++    /**
++     * Detectar petición que excede post_max_size (PHP descarta $_POST y $_FILES)
++     */
++    private function checkPostSize($redirect) {
++        if (empty($_POST) && empty($_FILES) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
++            $_SESSION['errors'] = ['El envío supera el tamaño máximo permitido por el servidor (post_max_size = '
++                . ini_get('post_max_size') . ').'];
++            header('Location: ' . $redirect);
++            exit;
++        }
++    }
++
++    /**
++     * Eliminar un PDF de uploads/ (solo nombres simples dentro de la carpeta)
++     */
++    private function deletePDF($filename) {
++        $filename = basename((string)$filename);
++        if ($filename === '') {
++            return;
++        }
++        $path = __DIR__ . '/../../uploads/' . $filename;
++        if (is_file($path)) {
++            @unlink($path);
++        }
++    }
++
+     private function checkAuth() {
+         if (session_status() === PHP_SESSION_NONE) {
+             session_start();
+diff --git a/app/models/Email.php b/app/models/Email.php
+index fe5bfab..e48d222 100644
+--- a/app/models/Email.php
++++ b/app/models/Email.php
+@@ -112,7 +112,7 @@ class Email {
+                     <a href='" . $verificationLink . "' class='button'>Confirmar mi cuenta</a>
+                     <p>O copia y pega este enlace en tu navegador:</p>
+                     <p style='word-break: break-all;'>" . $verificationLink . "</p>
+-                    <p><strong>Este enlace es válido por 24 horas.</strong></p>
++                    <p><strong>Este enlace es de un solo uso.</strong></p>
+                     <p>Si no solicitaste este registro, puedes ignorar este correo.</p>
+                 </div>
+                 <div class='footer'>
+@@ -200,11 +200,16 @@ class Email {
+             ]
+         ];
+         
++        $options['http']['timeout'] = 5;
+         $context = stream_context_create($options);
+-        $result = file_get_contents($url, false, $context);
++        $result = @file_get_contents($url, false, $context);
++        if ($result === false) {
++            error_log('reCAPTCHA: no fue posible contactar el servicio de verificación.');
++            return false;
++        }
+         $resultJson = json_decode($result);
+         
+-        return $resultJson->success == true;
++        return is_object($resultJson) && !empty($resultJson->success);
+     }
+ }
+ ?>
+diff --git a/app/models/Usuario.php b/app/models/Usuario.php
+index 185e056..9f4f480 100644
+--- a/app/models/Usuario.php
++++ b/app/models/Usuario.php
+@@ -137,16 +137,13 @@ class Usuario {
+         // Generar token de reset
+         $resetToken = bin2hex(random_bytes(32));
+         
+-        // Token válido por 1 hora
+-        $expiry = date('Y-m-d H:i:s', strtotime('+1 hour'));
+-        
++        // Token válido por 1 hora (se calcula en MySQL para evitar desfases de zona horaria con PHP)
+         $query = "UPDATE " . $this->table . " 
+-                  SET reset_token = :reset_token, reset_token_expiry = :expiry 
++                  SET reset_token = :reset_token, reset_token_expiry = DATE_ADD(NOW(), INTERVAL 1 HOUR) 
+                   WHERE email = :email";
+         
+         $stmt = $this->conn->prepare($query);
+         $stmt->bindParam(':reset_token', $resetToken);
+-        $stmt->bindParam(':expiry', $expiry);
+         $stmt->bindParam(':email', $email);
+         
+         if ($stmt->execute()) {
+diff --git a/app/views/admin/dashboard.php b/app/views/admin/dashboard.php
+index dafdd3b..b668f09 100644
+--- a/app/views/admin/dashboard.php
++++ b/app/views/admin/dashboard.php
+@@ -123,15 +123,15 @@
+                                                 <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                                             </svg>
+                                         </a>
+-                                        <a href="admin.php?action=delete&id=<?php echo $trabajo['id']; ?>" 
+-                                           class="btn-icon btn-delete" 
+-                                           title="Eliminar"
+-                                           onclick="return confirm('¿Está seguro de eliminar este trabajo?')">
++                                        <form method="POST" action="admin.php?action=delete&id=<?php echo (int)$trabajo['id']; ?>" style="display:inline" onsubmit="return confirm('¿Está seguro de eliminar este trabajo?')">
++                                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
++                                            <button type="submit" class="btn-icon btn-delete" title="Eliminar" style="background:none;border:none;cursor:pointer">
+                                             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                 <polyline points="3 6 5 6 21 6"></polyline>
+                                                 <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                                             </svg>
+-                                        </a>
++                                        </button>
++                                        </form>
+                                     </td>
+                                 </tr>
+                             <?php endforeach; ?>
+@@ -168,6 +168,7 @@
+             <!-- Tab de Información -->
+             <div id="profile-tab" class="tab-content active">
+                 <form method="POST" action="admin.php">
++                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
+                     <input type="hidden" name="action" value="update_profile">
+                     
+                     <div class="form-group">
+@@ -199,6 +200,7 @@
+             <!-- Tab de Contraseña -->
+             <div id="password-tab" class="tab-content">
+                 <form method="POST" action="admin.php">
++                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
+                     <input type="hidden" name="action" value="change_password">
+                     
+                     <div class="form-group">
+diff --git a/app/views/admin/form.php b/app/views/admin/form.php
+index 8b8bf91..392970b 100644
+--- a/app/views/admin/form.php
++++ b/app/views/admin/form.php
+@@ -47,11 +47,23 @@
+ 
+     <main class="main-content">
+         <div class="container">
++            <?php if (isset($_SESSION['errors'])): ?>
++                <div class="alert alert-error">
++                    <ul>
++                        <?php foreach ($_SESSION['errors'] as $error): ?>
++                            <li><?php echo htmlspecialchars($error); ?></li>
++                        <?php endforeach; ?>
++                    </ul>
++                    <?php unset($_SESSION['errors']); ?>
++                </div>
++            <?php endif; ?>
++
+             <div class="form-container">
+                 <form action="<?php echo isset($trabajo) ? 'admin.php?action=update&id=' . $trabajo['id'] : 'admin.php?action=store'; ?>" 
+                       method="POST" 
+                       enctype="multipart/form-data" 
+                       class="trabajo-form">
++                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
+                     
+                     <section class="form-section">
+                         <h3>Información General</h3>
+@@ -97,6 +109,19 @@
+                                    required>
+                         </div>
+ 
++                        <div class="form-group">
++                            <label for="area_id">Área de conocimiento</label>
++                            <select id="area_id" name="area_id" class="form-control">
++                                <option value="">Sin área</option>
++                                <?php foreach ($areas as $area): ?>
++                                    <option value="<?php echo (int)$area['id']; ?>"
++                                        <?php echo (isset($trabajo) && (int)($trabajo['area_id'] ?? 0) === (int)$area['id']) ? 'selected' : ''; ?>>
++                                        <?php echo htmlspecialchars($area['nombre']); ?>
++                                    </option>
++                                <?php endforeach; ?>
++                            </select>
++                        </div>
++
+                         <div class="form-row">
+                             <div class="form-group">
+                                 <label for="fecha_titulacion">Fecha de Publicación *</label>
+diff --git a/app/views/admin/usuarios.php b/app/views/admin/usuarios.php
+index e4f1996..02d3324 100644
+--- a/app/views/admin/usuarios.php
++++ b/app/views/admin/usuarios.php
+@@ -129,11 +129,10 @@
+                                     <td><?php echo date('d/m/Y', strtotime($usuario['fecha_creacion'])); ?></td>
+                                     <td>
+                                         <?php if ($usuario['id'] != $_SESSION['user_id']): ?>
+-                                            <a href="admin.php?section=usuarios&action=delete&id=<?php echo $usuario['id']; ?>" 
+-                                               class="btn-danger btn-small"
+-                                               onclick="return confirm('¿Estás seguro de eliminar este usuario?')">
+-                                                Eliminar
+-                                            </a>
++                                            <form method="POST" action="admin.php?section=usuarios&action=delete&id=<?php echo (int)$usuario['id']; ?>" style="display:inline" onsubmit="return confirm('¿Estás seguro de eliminar este usuario?')">
++                                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
++                                                <button type="submit" class="btn-danger btn-small">Eliminar</button>
++                                            </form>
+                                         <?php else: ?>
+                                             <span class="badge badge-info">Tu cuenta</span>
+                                         <?php endif; ?>
+@@ -155,6 +154,7 @@
+                 <button class="modal-close" onclick="closeNewUserModal()">&times;</button>
+             </div>
+             <form method="POST" action="admin.php?section=usuarios">
++                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
+                 <input type="hidden" name="action" value="register">
+                 
+                 <div class="form-group">
+@@ -203,6 +203,7 @@
+             <!-- Tab de Información -->
+             <div id="profile-tab" class="tab-content active">
+                 <form method="POST" action="admin.php">
++                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
+                     <input type="hidden" name="action" value="update_profile">
+                     
+                     <div class="form-group">
+@@ -234,6 +235,7 @@
+             <!-- Tab de Contraseña -->
+             <div id="password-tab" class="tab-content">
+                 <form method="POST" action="admin.php">
++                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
+                     <input type="hidden" name="action" value="change_password">
+                     
+                     <div class="form-group">
+diff --git a/database.sql b/database.sql
+index 24b08d8..4f8fef4 100644
+--- a/database.sql
++++ b/database.sql
+@@ -85,9 +85,9 @@ CREATE TABLE IF NOT EXISTS trabajo_director (
+ 
+ -- Insertar datos iniciales
+ 
+--- Usuario administrador por defecto (email verificado)
++-- Usuario administrador por defecto (email verificado). Contraseña inicial: admin123 (cambiarla al primer acceso)
+ INSERT INTO usuarios (username, password, nombre, email, email_verified) VALUES
+-('admin', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Administrador', 'admin@esiqie.ipn.mx', TRUE);
++('admin', '$2y$10$NMZ8r22koB6Uk1uPSrkLvuKvU6FYZnaoWSMzK7TVudRsOPxGPIFVW', 'Administrador', 'admin@esiqie.ipn.mx', TRUE);
+ 
+ -- Carreras de ESIQIE
+ INSERT INTO carreras (nombre, codigo) VALUES
+diff --git a/generate_password.php b/generate_password.php
+deleted file mode 100644
+index 108b98a..0000000
+--- a/generate_password.php
++++ /dev/null
+@@ -1,8 +0,0 @@
+-<?php
+-// Generar hash para la contraseña 'admin123'
+-$password = 'admin123';
+-$hash = password_hash($password, PASSWORD_DEFAULT);
+-echo "Hash generado: " . $hash . "<br>";
+-echo "Ejecuta este SQL:<br>";
+-echo "UPDATE usuarios SET password = '" . $hash . "' WHERE username = 'admin';";
+-?>
+\ No newline at end of file

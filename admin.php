@@ -11,6 +11,18 @@ if (!isset($_SESSION['user_id'])) {
     exit;
 }
 
+// Token CSRF de la sesión y verificación de toda petición POST
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $csrf = $_POST['csrf_token'] ?? '';
+    if (!is_string($csrf) || !hash_equals($_SESSION['csrf_token'], $csrf)) {
+        http_response_code(403);
+        exit('Solicitud no válida (token CSRF). Regresa y vuelve a intentarlo.');
+    }
+}
+
 require_once __DIR__ . '/app/controllers/TrabajoController.php';
 require_once __DIR__ . '/app/controllers/AuthController.php';
 require_once __DIR__ . '/app/models/Usuario.php';
@@ -68,7 +80,7 @@ if ($section === 'trabajos') {
             break;
         
         case 'delete':
-            if ($id > 0) {
+            if ($id > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $controller->delete($id);
             } else {
                 header('Location: admin.php');
@@ -92,7 +104,7 @@ if ($section === 'trabajos') {
     // Sección de gestión de usuarios
     $usuarioModel = new Usuario();
     
-    if ($action === 'delete' && $id > 0) {
+    if ($action === 'delete' && $id > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
         // No permitir eliminar el propio usuario
         if ($id != $_SESSION['user_id']) {
             $usuarioModel->delete($id);

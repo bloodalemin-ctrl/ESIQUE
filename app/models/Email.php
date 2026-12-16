@@ -112,7 +112,7 @@ class Email {
                     <a href='" . $verificationLink . "' class='button'>Confirmar mi cuenta</a>
                     <p>O copia y pega este enlace en tu navegador:</p>
                     <p style='word-break: break-all;'>" . $verificationLink . "</p>
-                    <p><strong>Este enlace es válido por 24 horas.</strong></p>
+                    <p><strong>Este enlace es de un solo uso.</strong></p>
                     <p>Si no solicitaste este registro, puedes ignorar este correo.</p>
                 </div>
                 <div class='footer'>
@@ -200,11 +200,16 @@ class Email {
             ]
         ];
         
+        $options['http']['timeout'] = 5;
         $context = stream_context_create($options);
-        $result = file_get_contents($url, false, $context);
+        $result = @file_get_contents($url, false, $context);
+        if ($result === false) {
+            error_log('reCAPTCHA: no fue posible contactar el servicio de verificación.');
+            return false;
+        }
         $resultJson = json_decode($result);
         
-        return $resultJson->success == true;
+        return is_object($resultJson) && !empty($resultJson->success);
     }
 }
 ?>

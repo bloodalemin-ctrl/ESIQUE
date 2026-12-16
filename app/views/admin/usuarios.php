@@ -129,11 +129,10 @@
                                     <td><?php echo date('d/m/Y', strtotime($usuario['fecha_creacion'])); ?></td>
                                     <td>
                                         <?php if ($usuario['id'] != $_SESSION['user_id']): ?>
-                                            <a href="admin.php?section=usuarios&action=delete&id=<?php echo $usuario['id']; ?>" 
-                                               class="btn-danger btn-small"
-                                               onclick="return confirm('¿Estás seguro de eliminar este usuario?')">
-                                                Eliminar
-                                            </a>
+                                            <form method="POST" action="admin.php?section=usuarios&action=delete&id=<?php echo (int)$usuario['id']; ?>" style="display:inline" onsubmit="return confirm('¿Estás seguro de eliminar este usuario?')">
+                                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
+                                                <button type="submit" class="btn-danger btn-small">Eliminar</button>
+                                            </form>
                                         <?php else: ?>
                                             <span class="badge badge-info">Tu cuenta</span>
                                         <?php endif; ?>
@@ -155,6 +154,7 @@
                 <button class="modal-close" onclick="closeNewUserModal()">&times;</button>
             </div>
             <form method="POST" action="admin.php?section=usuarios">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
                 <input type="hidden" name="action" value="register">
                 
                 <div class="form-group">
@@ -203,6 +203,7 @@
             <!-- Tab de Información -->
             <div id="profile-tab" class="tab-content active">
                 <form method="POST" action="admin.php">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
                     <input type="hidden" name="action" value="update_profile">
                     
                     <div class="form-group">
@@ -234,6 +235,7 @@
             <!-- Tab de Contraseña -->
             <div id="password-tab" class="tab-content">
                 <form method="POST" action="admin.php">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
                     <input type="hidden" name="action" value="change_password">
                     
                     <div class="form-group">

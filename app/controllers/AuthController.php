@@ -47,6 +47,8 @@ class AuthController {
         }
         
         if ($usuario) {
+            session_regenerate_id(true);
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
             $_SESSION['user_id'] = $usuario['id'];
             $_SESSION['username'] = $usuario['username'];
             $_SESSION['nombre'] = $usuario['nombre'];
@@ -128,7 +130,8 @@ class AuthController {
         if ($emailSent) {
             $_SESSION['success'] = 'Administrador creado exitosamente. Se ha enviado un correo de verificación a ' . $email;
         } else {
-            $_SESSION['success'] = 'Administrador creado, pero hubo un error al enviar el correo de verificación. Token: ' . $result['verification_token'];
+            error_log('No se pudo enviar el correo de verificación a ' . $email);
+            $_SESSION['success'] = 'Administrador creado, pero no se pudo enviar el correo de verificación. Revisa la configuración de correo (config/email.php).';
         }
         
         header('Location: admin.php?section=usuarios');
@@ -205,13 +208,13 @@ class AuthController {
                 $result['reset_token']
             );
             
-            if ($emailSent) {
-                $_SESSION['success'] = 'Se ha enviado un correo con instrucciones para restablecer tu contraseña.';
-            } else {
-                $_SESSION['success'] = 'Solicitud procesada. Si el correo existe, recibirás instrucciones.';
+            if (!$emailSent) {
+                error_log('No se pudo enviar el correo de recuperación de contraseña.');
             }
-        } else {
-            // No revelar si el email existe o no (por seguridad)
+        }
+        
+        // Mensaje único: no revelar si el correo existe o si el envío falló
+        {
             $_SESSION['success'] = 'Si el correo existe en nuestro sistema, recibirás instrucciones para restablecer tu contraseña.';
         }
         

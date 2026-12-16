@@ -114,6 +114,8 @@ class TrabajoController {
             exit;
         }
         
+        $this->checkPostSize('admin.php?action=create');
+        
         // Validar datos
         $errors = $this->validateTrabajo($_POST);
         
@@ -127,7 +129,7 @@ class TrabajoController {
         $pdfFilename = $this->uploadPDF($_FILES['archivo_pdf']);
         
         if (!$pdfFilename) {
-            $_SESSION['errors'] = ['El archivo PDF es obligatorio'];
+            $_SESSION['errors'] = [$this->uploadError ?: 'El archivo PDF es obligatorio'];
             header('Location: admin.php?action=create');
             exit;
         }
@@ -140,7 +142,7 @@ class TrabajoController {
             'numero_registro' => strtoupper(trim($_POST['numero_registro'] ?? '')),
             'fecha_titulacion' => $_POST['fecha_titulacion'],
             'archivo_pdf' => $pdfFilename,
-            'area_id' => null
+            'area_id' => $this->resolveAreaId($_POST)
         ];
         
         $trabajoId = $this->trabajoModel->create($trabajoData);
@@ -195,6 +197,8 @@ class TrabajoController {
             exit;
         }
         
+        $this->checkPostSize('admin.php?action=edit&id=' . $id);
+        
         // Validar datos
         $errors = $this->validateTrabajo($_POST);
         
@@ -206,8 +210,13 @@ class TrabajoController {
         
         // Procesar nuevo PDF si se subió
         $pdfFilename = '';
-        if (isset($_FILES['archivo_pdf']) && $_FILES['archivo_pdf']['error'] == 0) {
+        if (isset($_FILES['archivo_pdf']) && $_FILES['archivo_pdf']['error'] != UPLOAD_ERR_NO_FILE) {
             $pdfFilename = $this->uploadPDF($_FILES['archivo_pdf']);
+            if (!$pdfFilename) {
+                $_SESSION['errors'] = [$this->uploadError ?: 'No se pudo guardar el archivo PDF'];
+                header('Location: admin.php?action=edit&id=' . $id);
+                exit;
+            }
         }
         
         // Actualizar trabajo
@@ -217,7 +226,7 @@ class TrabajoController {
             'palabras_clave' => $_POST['palabras_clave'] ?? '',
             'numero_registro' => strtoupper(trim($_POST['numero_registro'] ?? '')),
             'fecha_titulacion' => $_POST['fecha_titulacion'],
-            'area_id' => null
+            'area_id' => $this->resolveAreaId($_POST)
         ];
         
         if ($pdfFilename) {
@@ -252,7 +261,10 @@ class TrabajoController {
         
         // Las relaciones se eliminan automáticamente mediante ON DELETE CASCADE.
         // No se deben renumerar los IDs: son identificadores permanentes.
+        $trabajoActual = $this->trabajoModel->getById($id);
+        
         if ($this->trabajoModel->delete($id)) {
+            $this->deletePDF($trabajoActual['archivo_pdf'] ?? '');
             $_SESSION['success'] = 'Trabajo eliminado exitosamente';
         } else {
             $_SESSION['errors'] = ['Error al eliminar el trabajo'];
@@ -299,8 +311,19 @@ class TrabajoController {
     /**
      * Subir archivo PDF
      */
+    private $uploadError = '';
+
     private function uploadPDF($file) {
-        if (!is_array($file) || !isset($file['error']) || $file['error'] !== UPLOAD_ERR_OK) {
+        $this->uploadError = '';
+        if (!is_array($file) || !isset($file['error'])) {
+            return false;
+        }
+        if ($file['error'] === UPLOAD_ERR_INI_SIZE || $file['error'] === UPLOAD_ERR_FORM_SIZE) {
+            $this->uploadError = 'El PDF supera el tamaño máximo permitido por el servidor (upload_max_filesize = '
+                . ini_get('upload_max_filesize') . '). Aumenta el límite en PHP o reduce el archivo.';
+            return false;
+        }
+        if ($file['error'] !== UPLOAD_ERR_OK) {
             return false;
         }
 
@@ -308,6 +331,7 @@ class TrabajoController {
         $maxSize = 20 * 1024 * 1024;
         if (empty($file['tmp_name']) || !is_uploaded_file($file['tmp_name']) ||
             !isset($file['size']) || $file['size'] <= 0 || $file['size'] > $maxSize) {
+            $this->uploadError = 'El PDF está vacío o supera el máximo de 20 MB.';
             return false;
         }
 
@@ -315,6 +339,7 @@ class TrabajoController {
         $finfo = new finfo(FILEINFO_MIME_TYPE);
         $mimeType = $finfo->file($file['tmp_name']);
         if ($mimeType !== 'application/pdf') {
+            $this->uploadError = 'El archivo debe ser un PDF válido.';
             return false;
         }
 
@@ -443,6 +468,43 @@ class TrabajoController {
     /**
      * Verificar autenticación
      */
+    /**
+     * Obtener un area_id válido del formulario (o null)
+     */
+    private function resolveAreaId($data) {
+        $areaId = isset($data['area_id']) ? (int)$data['area_id'] : 0;
+        if ($areaId > 0 && $this->areaModel->getById($areaId)) {
+            return $areaId;
+        }
+        return null;
+    }
+
+    /**
+     * Detectar petición que excede post_max_size (PHP descarta $_POST y $_FILES)
+     */
+    private function checkPostSize($redirect) {
+        if (empty($_POST) && empty($_FILES) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+            $_SESSION['errors'] = ['El envío supera el tamaño máximo permitido por el servidor (post_max_size = '
+                . ini_get('post_max_size') . ').'];
+            header('Location: ' . $redirect);
+            exit;
+        }
+    }
+
+    /**
+     * Eliminar un PDF de uploads/ (solo nombres simples dentro de la carpeta)
+     */
+    private function deletePDF($filename) {
+        $filename = basename((string)$filename);
+        if ($filename === '') {
+            return;
+        }
+        $path = __DIR__ . '/../../uploads/' . $filename;
+        if (is_file($path)) {
+            @unlink($path);
+        }
+    }
+
     private function checkAuth() {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();

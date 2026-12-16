@@ -10,9 +10,6 @@ Sistema web para el catálogo de trabajos terminales de los seminarios de titula
 - **Gestión de Usuarios**: Panel para crear, ver y eliminar administradores
 - **Perfil de Usuario**: Cambiar nombre de usuario y contraseña desde el panel
 
-👉 **[Ver Guía de Configuración Completa](CONFIGURACION.md)**  
-👉 **[Ver Guía de Uso](GUIA_DE_USO.md)**  
-👉 **[Ver Checklist de Implementación](CHECKLIST.md)**
 
 ## Características
 
@@ -66,7 +63,6 @@ Si estás usando **XAMPP**, **WAMP** o **MAMP**:
 1. Accede a phpMyAdmin (http://localhost/phpmyadmin)
 2. Crea una nueva base de datos llamada `esiqie_catalogo`
 3. **Opción A - Base de datos nueva**: Importa el archivo `database.sql`
-4. **Opción B - Actualizar BD existente**: Ejecuta `update_database.sql`
 
 O desde la línea de comandos:
 
@@ -74,8 +70,6 @@ O desde la línea de comandos:
 # Opción A - Nueva instalación
 mysql -u root -p < database.sql
 
-# Opción B - Actualizar BD existente
-mysql -u root -p esiqie_catalogo < update_database.sql
 ```
 
 ### 3. Configurar la conexión a la base de datos
@@ -122,7 +116,6 @@ define('RECAPTCHA_SITE_KEY', 'tu_site_key');
 define('RECAPTCHA_SECRET_KEY', 'tu_secret_key');
 ```
 
-👉 **[Ver instrucciones detalladas en CONFIGURACION.md](CONFIGURACION.md)**
 
 ### 6. Acceder al sistema
 
@@ -195,11 +188,7 @@ Proyecto_Repositorio/
 ├── reset_password.php      # 🆕 Restablecimiento
 ├── verify_email.php        # 🆕 Verificación de email
 ├── database.sql            # Script de base de datos
-├── update_database.sql     # 🆕 Script de actualización
 ├── README.md              # Este archivo
-├── CONFIGURACION.md       # 🆕 Guía de configuración
-├── GUIA_DE_USO.md         # 🆕 Guía de uso
-└── CHECKLIST.md           # 🆕 Checklist de implementación
 ```
 
 ## Uso del Sistema
@@ -332,7 +321,6 @@ INSERT INTO areas (nombre, descripcion) VALUES
 - Verifica configuración SMTP en `config/email.php`
 - Para Gmail: usa contraseña de aplicación, no tu contraseña normal
 - Revisa logs de PHP para errores
-- **[Ver solución completa](GUIA_DE_USO.md#si-no-llega-el-email-de-verificación)**
 
 ### reCAPTCHA no funciona (v2.0) 🆕
 
@@ -342,10 +330,7 @@ INSERT INTO areas (nombre, descripcion) VALUES
 
 ## Documentación Adicional
 
-- **[CONFIGURACION.md](CONFIGURACION.md)**: Guía completa de configuración del sistema v2.0
-- **[GUIA_DE_USO.md](GUIA_DE_USO.md)**: Casos de uso y ejemplos prácticos
 - **[IMPLEMENTACION.md](IMPLEMENTACION.md)**: Resumen rápido de implementación
-- **[CHECKLIST.md](CHECKLIST.md)**: Lista de verificación de la implementación
 
 ## Soporte
 

@@ -123,15 +123,15 @@
                                                 <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
                                             </svg>
                                         </a>
-                                        <a href="admin.php?action=delete&id=<?php echo $trabajo['id']; ?>" 
-                                           class="btn-icon btn-delete" 
-                                           title="Eliminar"
-                                           onclick="return confirm('¿Está seguro de eliminar este trabajo?')">
+                                        <form method="POST" action="admin.php?action=delete&id=<?php echo (int)$trabajo['id']; ?>" style="display:inline" onsubmit="return confirm('¿Está seguro de eliminar este trabajo?')">
+                                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
+                                            <button type="submit" class="btn-icon btn-delete" title="Eliminar" style="background:none;border:none;cursor:pointer">
                                             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                                 <polyline points="3 6 5 6 21 6"></polyline>
                                                 <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
                                             </svg>
-                                        </a>
+                                        </button>
+                                        </form>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -168,6 +168,7 @@
             <!-- Tab de Información -->
             <div id="profile-tab" class="tab-content active">
                 <form method="POST" action="admin.php">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
                     <input type="hidden" name="action" value="update_profile">
                     
                     <div class="form-group">
@@ -199,6 +200,7 @@
             <!-- Tab de Contraseña -->
             <div id="password-tab" class="tab-content">
                 <form method="POST" action="admin.php">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
                     <input type="hidden" name="action" value="change_password">
                     
                     <div class="form-group">
