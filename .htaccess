@@ -1,0 +1,28 @@
+# Configuración Apache para el Catálogo ESIQIE
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # No fijar RewriteBase a una carpeta local.
+    # Funciona en la raíz del dominio o dentro de una subcarpeta.
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+# Límites de carga. Si el hosting usa PHP-FPM y no permite php_value,
+# configurar estos valores desde el panel de hosting.
+<IfModule mod_php.c>
+    php_value upload_max_filesize 20M
+    php_value post_max_size 22M
+    php_value max_execution_time 300
+    php_value max_input_time 300
+</IfModule>
+
+# Bloquear ejecución de scripts dentro de uploads.
+<IfModule mod_rewrite.c>
+    RewriteRule ^uploads/.*\.(php[0-9]?|phtml|phar)$ - [F,NC,L]
+</IfModule>
+
+AddType application/pdf .pdf
